@@ -79,7 +79,12 @@ Override the poll interval with `service_status_cache_secs` in
 
 Symlinks `hooks/statusline.py` into `~/.claude/hooks/` and points
 `statusLine` at it, backing up the existing `settings.json` first. Run with
-`--copy` to copy instead of symlink.
+`--copy` to copy instead of symlink, and with `--settings` to also apply the
+preferences of `settings.example.json` (model, effort, theme, attribution,
+notifications; not its hooks).
+
+On macOS: `python3` comes with `xcode-select --install`, and a font with
+`brew install --cask font-meslo-lg-nerd-font`.
 
 Or by hand:
 

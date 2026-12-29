@@ -3,9 +3,11 @@
 #
 #   ./install.sh          symlink (edits in this repo take effect immediately)
 #   ./install.sh --copy   copy instead
+#   ./install.sh --settings   also apply the preferences of settings.example.json
+#                         (all but its hooks, which need the caveman plugin)
 #
-# The existing settings.json is backed up before it is touched. Nothing else in
-# it is modified — only the statusLine key.
+# Linux, WSL and macOS. The existing settings.json is backed up before it is
+# touched. Without --settings only its statusLine key is modified.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,7 +17,14 @@ SETTINGS="$CLAUDE_DIR/settings.json"
 TARGET="$HOOKS_DIR/statusline.py"
 
 MODE="symlink"
-[ "${1:-}" = "--copy" ] && MODE="copy"
+PREFS=""
+for arg in "$@"; do
+  case "$arg" in
+    --copy) MODE="copy" ;;
+    --settings) PREFS="$REPO/settings.example.json" ;;
+    *) echo "usage: $0 [--copy] [--settings]" >&2; exit 2 ;;
+  esac
+done
 
 command -v python3 >/dev/null || { echo "error: python3 not found" >&2; exit 1; }
 
@@ -30,7 +39,8 @@ else
   # Switching from a previous symlink install would otherwise make cp refuse to
   # copy the file onto itself, and -e would abort before the backup below.
   [ -L "$TARGET" ] && rm -f "$TARGET"
-  if [ "$(readlink -f "$SOURCE")" = "$(readlink -f "$TARGET" 2>/dev/null)" ]; then
+  # -ef, not readlink -f: macOS has the latter only since 12.3.
+  if [ "$SOURCE" -ef "$TARGET" ]; then
     echo "in place $TARGET (already this file)"
   else
     cp "$SOURCE" "$TARGET"
@@ -76,6 +86,25 @@ with open(path, "w", encoding="utf-8") as f:
     json.dump(cfg, f, indent=2)
     f.write("\n")
 print(f"updated {path} statusLine")
+PY
+fi
+
+if [ -n "$PREFS" ]; then
+  PREFS="$PREFS" SETTINGS="$SETTINGS" python3 <<'PY'
+import json, os
+
+path = os.environ["SETTINGS"]
+with open(path, encoding="utf-8") as f:
+    cfg = json.load(f)
+with open(os.environ["PREFS"], encoding="utf-8") as f:
+    prefs = json.load(f)
+# statusLine was written above with its real path; hooks need extra files.
+keys = [k for k in prefs if k not in ("$comment", "statusLine", "hooks")]
+cfg.update({k: prefs[k] for k in keys})
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(cfg, f, indent=2)
+    f.write("\n")
+print(f"updated {path} {', '.join(keys)}")
 PY
 fi
 
